@@ -1,0 +1,42 @@
+name: Update hal-op
+
+on:
+  schedule:
+    - cron: '43 */6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Update hal-op to the latest version on Maven Central
+        run: |
+          METADATA=https://repo1.maven.org/maven2/org/jboss/hal/hal-op-standalone/maven-metadata.xml
+          VERSION=$(curl -fsSL "$METADATA" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected version '$VERSION' in $METADATA"
+            exit 1
+          fi
+          CURRENT=$(jq -r '.aliases["hal-op"]["script-ref"]' jbang-catalog.json | cut -d: -f3)
+          if [ "$CURRENT" = "$VERSION" ]; then
+            echo "hal-op is up to date ($VERSION)"
+            exit 0
+          fi
+          jq --arg v "$VERSION" '.aliases["hal-op"]["script-ref"] = "org.jboss.hal:hal-op-standalone:" + $v + ":runner"' \
+            jbang-catalog.json > tmp.json
+          mv tmp.json jbang-catalog.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -am "Update hal-op to ${VERSION}"
+          git push
+      # GitHub disables scheduled workflows after 60 days without repository activity
+      - name: Keep the schedule enabled
+        if: github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/update-hal-op.yml/enable"
