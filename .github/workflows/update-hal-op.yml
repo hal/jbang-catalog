@@ -17,7 +17,8 @@ jobs:
       - name: Update hal-op to the latest version on Maven Central
         run: |
           METADATA=https://repo1.maven.org/maven2/org/jboss/hal/hal-op-standalone/maven-metadata.xml
-          VERSION=$(curl -fsSL "$METADATA" | sed -n 's:.*<release>\(.*\)</release>.*:\1:p')
+          XML=$(curl -fsSL --retry 5 --retry-delay 30 --retry-all-errors "$METADATA")
+          VERSION=$(sed -n 's:.*<release>\(.*\)</release>.*:\1:p' <<< "$XML")
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "::error::Unexpected version '$VERSION' in $METADATA"
             exit 1
